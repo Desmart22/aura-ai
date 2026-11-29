@@ -74,6 +74,10 @@ h1, h2, h3, h4, p, label, .stMarkdown { color: var(--text); }
         box-shadow:0 8px 24px rgba(47,123,255,.4) !important; }
 [data-testid="stBaseButton-secondary"] { background:transparent !important; box-shadow:none !important;
         border:1px solid var(--bad) !important; color:#ff8a95 !important; }
+[data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:10px !important; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+[data-testid="stHorizontalBlock"] > [data-testid="column"] { min-width:0 !important;
+        width:auto !important; flex:1 1 0 !important; }
 button[data-baseweb="tab"] { color:var(--muted); }
 button[data-baseweb="tab"][aria-selected="true"] { color:#fff; }
 .tbl-wrap { overflow-x:auto; background:rgba(15,37,87,.55); border-radius:14px;
@@ -307,8 +311,9 @@ with tab_trade:
         trade_limit = st.number_input("Number of trades to take, then stop buying",
                                       min_value=1, max_value=50, value=max_trades or 5, step=1)
 
-    start_clicked = st.button("▶  Start Trading", type="primary", disabled=not GH_READY)
-    stop_clicked = st.button("■  Stop", disabled=not GH_READY)
+    col_start, col_stop = st.columns(2)
+    start_clicked = col_start.button("▶ Start Trading", type="primary", disabled=not GH_READY)
+    stop_clicked = col_stop.button("■ Stop", disabled=not GH_READY)
     st.markdown(f'<div class="note" style="text-align:center">Watching: '
                 f'{html.escape(", ".join(active_symbols))} · {config.STOP_LOSS_PCT:.0%} stop loss · '
                 f'{config.TAKE_PROFIT_PCT:.0%} take profit</div>', unsafe_allow_html=True)
