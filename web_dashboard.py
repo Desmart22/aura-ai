@@ -21,7 +21,7 @@ from alpaca.trading.requests import GetOrdersRequest, GetPortfolioHistoryRequest
 import broker
 import config
 
-st.set_page_config(page_title="AURA AI", page_icon="💠", layout="centered")
+st.set_page_config(page_title="AURA AI", page_icon="aura_icon.png", layout="centered")
 
 LAGOS = timezone(timedelta(hours=1))
 
