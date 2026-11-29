@@ -23,3 +23,6 @@ jobs:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           AURA_MODE: paper
+          AURA_SYMBOLS: ${{ vars.AURA_SYMBOLS }}
+          AURA_MAX_TRADES: ${{ vars.AURA_MAX_TRADES }}
+          AURA_START_TS: ${{ vars.AURA_START_TS }}
