@@ -1,4 +1,4 @@
-"""AURA AI control center (blue theme, password protected).
+"""AURA AI mobile-style control center (blue theme, password protected).
 
 Streamlit Community Cloud main file: web_dashboard.py
 App secrets needed:
@@ -9,6 +9,7 @@ import hmac
 import html
 import os
 import re
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -26,46 +27,64 @@ LAGOS = timezone(timedelta(hours=1))
 
 CSS = """
 <style>
-:root { --bg1:#040a1c; --bg2:#0a1a44; --bg3:#0d2a6b; --blue:#2f7bff; --blue2:#5aa2ff;
-        --text:#eaf2ff; --muted:#9db6e6; --good:#2fd38a; --bad:#ff5d6c; }
-.stApp { background: linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 55%, var(--bg3) 100%);
-         color: var(--text); }
+:root { --bg1:#030816; --bg2:#08183f; --bg3:#0c2766; --blue:#2f7bff; --blue2:#5aa2ff;
+        --text:#eaf2ff; --muted:#8fa8d8; --good:#2fd38a; --bad:#ff5d6c; }
+.stApp { background: radial-gradient(1200px 500px at 50% -10%, #11358a 0%, transparent 60%),
+         linear-gradient(170deg, var(--bg1) 0%, var(--bg2) 60%, var(--bg3) 100%); color: var(--text); }
 [data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 1.2rem; max-width: 760px; }
+.block-container { padding-top: 1rem; max-width: 520px; }
 h1, h2, h3, h4, p, label, .stMarkdown { color: var(--text); }
-.hero { background: linear-gradient(135deg, #1f5fe0 0%, #2f7bff 55%, #5aa2ff 100%);
-        border-radius: 20px; padding: 22px 22px 18px; margin-bottom: 14px;
-        box-shadow: 0 10px 30px rgba(47,123,255,.35); }
-.hero h1 { margin: 0; font-size: 2rem; letter-spacing: .5px; color: #fff; }
-.hero p { margin: 4px 0 0; color: #dbe9ff; font-size: .95rem; }
-.badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: .78rem;
-         font-weight: 700; letter-spacing: .6px; margin-right: 6px; }
-.badge.run { background: rgba(47,211,138,.18); color: var(--good); border: 1px solid var(--good); }
-.badge.stop { background: rgba(255,93,108,.15); color: var(--bad); border: 1px solid var(--bad); }
-.badge.mode { background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.4); }
-.badge.live { background: rgba(255,93,108,.25); color: #fff; border: 1px solid var(--bad); }
-.section { color: var(--blue2); font-weight: 700; letter-spacing: 1px; font-size: .8rem;
-           text-transform: uppercase; margin: 22px 0 8px; }
-[data-testid="stMetric"] { background: rgba(47,123,255,.12); border: 1px solid rgba(90,162,255,.35);
-        border-radius: 16px; padding: 14px 16px; }
-[data-testid="stMetricLabel"] { color: var(--muted); }
-.stButton > button { background: linear-gradient(90deg, #2f7bff, #5aa2ff) !important;
-        color: #fff !important; border: 0 !important; border-radius: 12px !important;
-        font-weight: 700 !important; padding: .65rem 1rem !important; width: 100%; }
-[data-testid="stBaseButton-secondary"] { background: transparent !important;
-        border: 1px solid var(--bad) !important; color: #ff8a95 !important; }
-.panel { background: rgba(15,37,87,.75); border: 1px solid rgba(90,162,255,.30);
-         border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; color: var(--text); }
-.tbl-wrap { overflow-x: auto; background: rgba(15,37,87,.55); border-radius: 14px;
-            border: 1px solid rgba(90,162,255,.25); }
-.aura-table { width: 100%; border-collapse: collapse; font-size: .85rem; color: var(--text); }
-.aura-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 9px 10px;
-                 border-bottom: 1px solid rgba(90,162,255,.3); white-space: nowrap; }
-.aura-table td { padding: 8px 10px; border-bottom: 1px solid rgba(90,162,255,.12);
-                 white-space: nowrap; }
-.good { color: var(--good); font-weight: 600; }
-.bad { color: var(--bad); font-weight: 600; }
-.note { color: var(--muted); font-size: .85rem; }
+.topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:1px; font-size:1.15rem; }
+.logo { width:34px; height:34px; border-radius:10px; display:flex; align-items:center;
+        justify-content:center; background:linear-gradient(135deg,#1f5fe0,#5aa2ff); color:#fff;
+        font-weight:900; box-shadow:0 4px 14px rgba(47,123,255,.5); }
+.dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:6px; }
+.dot.run { background:var(--good); box-shadow:0 0 10px var(--good); }
+.dot.stop { background:var(--bad); box-shadow:0 0 10px var(--bad); }
+.status { font-size:.8rem; color:var(--muted); font-weight:600; }
+.chips { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px; }
+.chip { background:rgba(47,123,255,.12); border:1px solid rgba(90,162,255,.28); border-radius:14px;
+        padding:9px 10px; }
+.chip span { display:block; color:var(--muted); font-size:.68rem; }
+.chip b { font-size:.95rem; color:var(--text); }
+.modes { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; padding:6px;
+         background:rgba(255,255,255,.04); border:1px solid rgba(90,162,255,.2); border-radius:18px; }
+.mode { text-align:center; padding:13px 6px; border-radius:13px; font-weight:800; font-size:.8rem;
+        letter-spacing:1.5px; color:var(--muted); }
+.mode.on { background:linear-gradient(90deg,#2f7bff,#5aa2ff); color:#fff;
+           box-shadow:0 6px 20px rgba(47,123,255,.4); }
+.balance { position:relative; overflow:hidden; border-radius:22px; padding:20px 20px 16px;
+           background:linear-gradient(145deg,#0f2a6e 0%,#0a1b4a 100%);
+           border:1px solid rgba(90,162,255,.35); margin-bottom:14px; }
+.balance:after { content:""; position:absolute; right:-40px; top:-40px; width:190px; height:190px;
+           border-radius:50%; background:radial-gradient(circle,rgba(90,162,255,.45),transparent 70%); }
+.balance .lbl { color:var(--muted); font-size:.85rem; position:relative; z-index:1; }
+.balance .amt { font-size:2.3rem; font-weight:800; margin:2px 0 14px; position:relative; z-index:1; }
+.stats { display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:10px; position:relative; z-index:1; }
+.stat span { display:block; color:var(--muted); font-size:.72rem; }
+.stat b { font-size:1.05rem; }
+.panel { background:rgba(15,37,87,.75); border:1px solid rgba(90,162,255,.30);
+         border-radius:16px; padding:13px 16px; margin-bottom:10px; color:var(--text); }
+.section { color:var(--blue2); font-weight:700; letter-spacing:1px; font-size:.78rem;
+           text-transform:uppercase; margin:18px 0 8px; }
+.stButton > button { background:linear-gradient(90deg,#2f7bff,#5aa2ff) !important; color:#fff !important;
+        border:0 !important; border-radius:14px !important; font-weight:800 !important;
+        padding:.85rem 1rem !important; width:100%; font-size:1rem !important;
+        box-shadow:0 8px 24px rgba(47,123,255,.4) !important; }
+[data-testid="stBaseButton-secondary"] { background:transparent !important; box-shadow:none !important;
+        border:1px solid var(--bad) !important; color:#ff8a95 !important; }
+button[data-baseweb="tab"] { color:var(--muted); }
+button[data-baseweb="tab"][aria-selected="true"] { color:#fff; }
+.tbl-wrap { overflow-x:auto; background:rgba(15,37,87,.55); border-radius:14px;
+            border:1px solid rgba(90,162,255,.25); }
+.aura-table { width:100%; border-collapse:collapse; font-size:.82rem; color:var(--text); }
+.aura-table th { text-align:left; color:var(--muted); font-weight:600; padding:9px 10px;
+                 border-bottom:1px solid rgba(90,162,255,.3); white-space:nowrap; }
+.aura-table td { padding:8px 10px; border-bottom:1px solid rgba(90,162,255,.12); white-space:nowrap; }
+.good { color:var(--good); font-weight:700; }
+.bad { color:var(--bad); font-weight:700; }
+.note { color:var(--muted); font-size:.82rem; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -77,7 +96,7 @@ if not PASSWORD:
     st.stop()
 
 if not st.session_state.get("authed"):
-    st.markdown('<div class="hero"><h1>AURA AI</h1><p>Sign in to continue</p></div>',
+    st.markdown('<div class="topbar"><div class="brand"><div class="logo">A</div>AURA AI</div></div>',
                 unsafe_allow_html=True)
     entered = st.text_input("Password", type="password")
     if entered:
@@ -128,6 +147,12 @@ def pl(x: float, pct: bool = False) -> str:
     return f'<span class="{cls}">{text}</span>'
 
 
+def signed_money(x: float) -> str:
+    cls = "good" if x >= 0 else "bad"
+    sign = "+" if x >= 0 else "-"
+    return f'<span class="{cls}">{sign}${abs(x):,.2f}</span>'
+
+
 def render_table(df: pd.DataFrame) -> None:
     html_table = df.to_html(index=False, border=0, classes="aura-table", escape=False)
     st.markdown(f'<div class="tbl-wrap">{html_table}</div>', unsafe_allow_html=True)
@@ -135,6 +160,38 @@ def render_table(df: pd.DataFrame) -> None:
 
 def section(title: str) -> None:
     st.markdown(f'<div class="section">{html.escape(title)}</div>', unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def trade_stats() -> dict:
+    """Pair buys with sells (first in, first out) from Alpaca's last 500 closed orders."""
+    orders = broker.client().get_orders(
+        GetOrdersRequest(status=QueryOrderStatus.CLOSED, limit=500))
+    fills = [o for o in orders
+             if o.filled_at and o.filled_avg_price and float(o.filled_qty or 0) > 0]
+    fills.sort(key=lambda o: o.filled_at)
+    lots = defaultdict(deque)
+    buys = wins = closed = 0
+    realized = 0.0
+    for o in fills:
+        qty, px = float(o.filled_qty), float(o.filled_avg_price)
+        if str(val(o.side)).lower() == "buy":
+            buys += 1
+            lots[o.symbol].append([qty, px])
+            continue
+        remaining, pnl = qty, 0.0
+        while remaining > 1e-9 and lots[o.symbol]:
+            lot = lots[o.symbol][0]
+            take = min(remaining, lot[0])
+            pnl += (px - lot[1]) * take
+            lot[0] -= take
+            remaining -= take
+            if lot[0] <= 1e-9:
+                lots[o.symbol].popleft()
+        closed += 1
+        realized += pnl
+        wins += pnl > 0
+    return {"buys": buys, "closed": closed, "wins": wins, "realized": realized}
 
 
 # --- Load data ------------------------------------------------------------
@@ -167,175 +224,195 @@ try:
     clock = broker.client().get_clock()
 except Exception:
     clock = None
-
 try:
     pos = broker.positions()
 except Exception:
     pos = {}
+try:
+    stats = trade_stats()
+except Exception:
+    stats = {"buys": 0, "closed": 0, "wins": 0, "realized": 0.0}
 
-# --- Header ---------------------------------------------------------------
-mode_badge = ('<span class="badge mode">PAPER · FAKE MONEY</span>' if config.PAPER
-              else '<span class="badge live">LIVE · REAL MONEY</span>')
-run_badge = ('<span class="badge stop">STOPPED</span>' if paused
-             else '<span class="badge run">RUNNING</span>')
+open_pl = sum(float(p.unrealized_pl) for p in pos.values()) if pos else 0.0
+day_pl = acct["equity"] - acct["last_equity"]
+all_time = stats["realized"] + open_pl
+win_rate = f"{stats['wins'] / stats['closed'] * 100:.0f}%" if stats["closed"] else "-"
+since_start = (acct["equity"] - start_equity) if start_equity else None
+
+# --- Top bar --------------------------------------------------------------
+state_cls, state_txt = ("stop", "Stopped") if paused else ("run", "Running")
 market_txt = ""
 if clock is not None:
-    market_txt = "US market open now" if clock.is_open else "US market closed"
-st.markdown(f"""
-<div class="hero">
-  <h1>AURA AI</h1>
-  <p>Automated trading control center</p>
-  <div style="margin-top:12px">{run_badge}{mode_badge}</div>
-  <p style="margin-top:10px">{html.escape(market_txt)}</p>
-</div>
-""", unsafe_allow_html=True)
+    market_txt = " · US market open" if clock.is_open else " · US market closed"
+st.markdown(f"""<div class="topbar">
+<div class="brand"><div class="logo">A</div>AURA AI</div>
+<div class="status"><span class="dot {state_cls}"></span>{state_txt}{html.escape(market_txt)}</div>
+</div>""", unsafe_allow_html=True)
 
 if st.session_state.get("flash"):
     st.success(st.session_state.pop("flash"))
 
-# --- Profit ---------------------------------------------------------------
-section("Profit")
-open_pl = sum(float(p.unrealized_pl) for p in pos.values()) if pos else 0.0
-day_pl = acct["equity"] - acct["last_equity"]
-since_start = (acct["equity"] - start_equity) if start_equity else None
+tab_trade, tab_activity, tab_account = st.tabs(["Trade", "Activity", "Account"])
 
-m1, m2 = st.columns(2)
-m1.metric("Since you pressed Start",
-          f"${since_start:+,.2f}" if since_start is not None else "Press Start")
-m2.metric("Open trades now", f"${open_pl:+,.2f}")
-m3, m4 = st.columns(2)
-m3.metric("Today", f"${day_pl:+,.2f}")
-m4.metric("Account value", f"${acct['equity']:,.2f}")
+# ============================ TRADE TAB ====================================
+with tab_trade:
+    paper_label = "Paper balance" if config.PAPER else "Account balance"
+    st.markdown(f"""<div class="chips">
+<div class="chip"><span>{paper_label}</span><b>${acct['equity']:,.0f}</b></div>
+<div class="chip"><span>Cash</span><b>${acct['cash']:,.0f}</b></div>
+<div class="chip"><span>Open trades</span><b>{len(pos)}</b></div>
+</div>""", unsafe_allow_html=True)
 
-# --- Trade counter --------------------------------------------------------
-section("Trades")
-if max_trades > 0 and start_ts:
-    try:
-        used = broker.buys_since(start_ts)
-    except Exception:
-        used = 0
-    remaining = max(0, max_trades - used)
-    st.markdown(f'<div class="panel"><b>{used}</b> of <b>{max_trades}</b> trades taken · '
-                f'<b>{remaining}</b> remaining</div>', unsafe_allow_html=True)
-    st.progress(min(1.0, used / max_trades))
-else:
-    st.markdown('<div class="panel note">No trade limit set. Choose one below and press Start.</div>',
-                unsafe_allow_html=True)
+    demo_on, real_on = ("on", "") if config.PAPER else ("", "on")
+    real_txt = "REAL MODE 🔒" if config.PAPER else "REAL MODE"
+    st.markdown(f"""<div class="modes">
+<div class="mode {demo_on}">DEMO MODE</div>
+<div class="mode {real_on}">{real_txt}</div>
+</div>""", unsafe_allow_html=True)
 
-# --- Controls -------------------------------------------------------------
-section("Controls")
-if not GH_READY:
-    st.warning("Start/Stop needs GH_TOKEN and GH_REPO in the app secrets.")
-elif settings_error:
-    st.warning(f"Could not read bot settings from GitHub: {settings_error}")
+    bal_label = "Your paper balance" if config.PAPER else "Your account balance"
+    st.markdown(f"""<div class="balance">
+<div class="lbl">{bal_label}</div>
+<div class="amt">${acct['equity']:,.2f}</div>
+<div class="stats">
+<div class="stat"><span>All-time profit</span><b>{signed_money(all_time)}</b></div>
+<div class="stat"><span>Trades</span><b>{stats['buys']}</b></div>
+<div class="stat"><span>Win rate</span><b>{win_rate}</b></div>
+</div>
+</div>""", unsafe_allow_html=True)
 
-popular = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX", "DIS",
-           "SPY", "QQQ"]
-options = sorted(set(popular) | set(config.SYMBOLS) | set(active_symbols))
-chosen = st.multiselect("Stocks / ETFs to trade", options, default=active_symbols)
-extra = st.text_input("Add other tickers (comma separated)", placeholder="e.g. COST, JPM")
-trade_limit = st.number_input("Number of trades to take, then stop buying",
-                              min_value=1, max_value=50, value=max_trades or 5, step=1)
-
-c1, c2 = st.columns(2)
-start_clicked = c1.button("▶ Start", type="primary", disabled=not GH_READY)
-stop_clicked = c2.button("■ Stop", disabled=not GH_READY)
-
-if start_clicked:
-    extras = [t.strip().upper() for t in extra.split(",") if t.strip()]
-    bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}", t)]
-    symbols = list(dict.fromkeys(chosen + [t for t in extras if t not in bad]))
-    if bad:
-        st.error(f"Not valid tickers: {', '.join(bad)}")
-    elif not symbols:
-        st.error("Choose at least one stock.")
-    else:
+    if max_trades > 0 and start_ts:
         try:
-            gh_set("AURA_SYMBOLS", ",".join(symbols))
-            gh_set("AURA_MAX_TRADES", int(trade_limit))
-            gh_set("AURA_START_TS", datetime.now(timezone.utc).isoformat(timespec="seconds"))
-            gh_set("AURA_START_EQUITY", f"{acct['equity']:.2f}")
-            gh_set("AURA_PAUSED", "false")
-            scanned = gh_scan_now()
-            st.session_state["flash"] = (
-                f"Started: {', '.join(symbols)}, up to {int(trade_limit)} trades."
-                + (" First scan requested." if scanned else
-                   " It will scan at the next hour while the market is open."))
+            used = broker.buys_since(start_ts)
+        except Exception:
+            used = 0
+        remaining = max(0, max_trades - used)
+        st.markdown(f'<div class="panel"><b>{used}</b> of <b>{max_trades}</b> trades taken · '
+                    f'<b>{remaining}</b> remaining'
+                    + (f' · since start {signed_money(since_start)}' if since_start is not None else '')
+                    + '</div>', unsafe_allow_html=True)
+        st.progress(min(1.0, used / max_trades))
+
+    if not GH_READY:
+        st.warning("Start/Stop needs GH_TOKEN and GH_REPO in the app secrets.")
+    elif settings_error:
+        st.warning(f"Could not read bot settings from GitHub: {settings_error}")
+
+    with st.expander("Trade settings", expanded=not max_trades):
+        popular = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX",
+                   "DIS", "SPY", "QQQ"]
+        options = sorted(set(popular) | set(config.SYMBOLS) | set(active_symbols))
+        chosen = st.multiselect("Stocks / ETFs to trade", options, default=active_symbols)
+        extra = st.text_input("Add other tickers (comma separated)", placeholder="e.g. COST, JPM")
+        trade_limit = st.number_input("Number of trades to take, then stop buying",
+                                      min_value=1, max_value=50, value=max_trades or 5, step=1)
+
+    start_clicked = st.button("▶  Start Trading", type="primary", disabled=not GH_READY)
+    stop_clicked = st.button("■  Stop", disabled=not GH_READY)
+    st.markdown(f'<div class="note" style="text-align:center">Watching: '
+                f'{html.escape(", ".join(active_symbols))} · {config.STOP_LOSS_PCT:.0%} stop loss · '
+                f'{config.TAKE_PROFIT_PCT:.0%} take profit</div>', unsafe_allow_html=True)
+
+    if start_clicked:
+        extras = [t.strip().upper() for t in extra.split(",") if t.strip()]
+        bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}", t)]
+        symbols = list(dict.fromkeys(chosen + [t for t in extras if t not in bad]))
+        if bad:
+            st.error(f"Not valid tickers: {', '.join(bad)}")
+        elif not symbols:
+            st.error("Choose at least one stock.")
+        else:
+            try:
+                gh_set("AURA_SYMBOLS", ",".join(symbols))
+                gh_set("AURA_MAX_TRADES", int(trade_limit))
+                gh_set("AURA_START_TS", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                gh_set("AURA_START_EQUITY", f"{acct['equity']:.2f}")
+                gh_set("AURA_PAUSED", "false")
+                scanned = gh_scan_now()
+                st.session_state["flash"] = (
+                    f"Started: {', '.join(symbols)}, up to {int(trade_limit)} trades."
+                    + (" First scan requested." if scanned else
+                       " It will scan at the next hour while the market is open."))
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not start: {exc}")
+
+    if stop_clicked:
+        try:
+            gh_set("AURA_PAUSED", "true")
+            st.session_state["flash"] = ("Stopped. No new trades will be placed. Open trades keep "
+                                         "their stop loss and take profit at Alpaca.")
             st.rerun()
         except Exception as exc:
-            st.error(f"Could not start: {exc}")
+            st.error(f"Could not stop: {exc}")
 
-if stop_clicked:
+# =========================== ACTIVITY TAB ==================================
+with tab_activity:
+    section("Open trades and profit preview")
+    if pos:
+        rows = []
+        for s, p in pos.items():
+            qty = float(p.qty)
+            cost = qty * float(p.avg_entry_price)
+            rows.append({
+                "Stock": html.escape(s),
+                "Qty": f"{qty:g}",
+                "Bought at": f"{float(p.avg_entry_price):,.2f}",
+                "Now $": pl(float(p.unrealized_pl)),
+                "Now %": pl(float(p.unrealized_plpc) * 100, pct=True),
+                "If target hit": pl(cost * config.TAKE_PROFIT_PCT),
+                "If stop hit": pl(-cost * config.STOP_LOSS_PCT),
+            })
+        render_table(pd.DataFrame(rows))
+    else:
+        st.markdown('<div class="panel note">No open trades right now.</div>', unsafe_allow_html=True)
+
+    section("Recent orders (Lagos time)")
     try:
-        gh_set("AURA_PAUSED", "true")
-        st.session_state["flash"] = ("Stopped. No new trades will be placed. Open trades keep "
-                                     "their stop loss and take profit at Alpaca.")
-        st.rerun()
+        orders = broker.client().get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=30))
+        if orders:
+            render_table(pd.DataFrame([{
+                "Time": o.submitted_at.astimezone(LAGOS).strftime("%d %b %H:%M") if o.submitted_at else "",
+                "Stock": html.escape(str(o.symbol)),
+                "Side": html.escape(str(val(o.side)).upper()),
+                "Qty": o.qty,
+                "Filled at": o.filled_avg_price or "",
+                "Status": html.escape(str(val(o.status))),
+            } for o in orders]))
+        else:
+            st.markdown('<div class="panel note">No orders yet. The bot only trades when the '
+                        'strategy gives a signal.</div>', unsafe_allow_html=True)
     except Exception as exc:
-        st.error(f"Could not stop: {exc}")
+        st.warning(f"Could not load orders: {exc}")
 
-if GH_READY and st.button("Scan now", key="scan_now", type="primary", disabled=paused):
-    st.success("Scan requested. Check back in a minute.") if gh_scan_now() \
-        else st.error("Could not request a scan. Check the GH_TOKEN Actions permission.")
+# ============================ ACCOUNT TAB ==================================
+with tab_account:
+    section("Profit summary")
+    st.markdown(f"""<div class="panel">Closed trades: <b>{stats['closed']}</b> ·
+Winners: <b>{stats['wins']}</b> · Win rate: <b>{win_rate}</b><br>
+Realized profit: {signed_money(stats['realized'])} · Open trades: {signed_money(open_pl)}<br>
+Today: {signed_money(day_pl)}</div>""", unsafe_allow_html=True)
+    st.markdown('<div class="note">Based on your last 500 closed orders at Alpaca. '
+                'A few weeks of results prove very little, so keep paper trading for months.</div>',
+                unsafe_allow_html=True)
 
-st.markdown(f'<div class="note">Watching: {html.escape(", ".join(active_symbols))}. '
-            f'Each trade has a {config.STOP_LOSS_PCT:.0%} stop loss and '
-            f'{config.TAKE_PROFIT_PCT:.0%} take profit. The bot checks hourly while the US '
-            f'market is open (15:30 to 22:00 Lagos time in winter).</div>',
-            unsafe_allow_html=True)
+    section("Account value, last month")
+    try:
+        hist = broker.client().get_portfolio_history(
+            GetPortfolioHistoryRequest(period="1M", timeframe="1D"))
+        pts = [(datetime.fromtimestamp(t, tz=timezone.utc), e)
+               for t, e in zip(hist.timestamp, hist.equity) if e is not None]
+        if len(pts) > 1:
+            st.line_chart(pd.DataFrame(pts, columns=["Date", "Value"]).set_index("Date"),
+                          color="#5aa2ff")
+        else:
+            st.markdown('<div class="panel note">Not enough history yet.</div>', unsafe_allow_html=True)
+    except Exception:
+        st.markdown('<div class="panel note">History not available yet.</div>', unsafe_allow_html=True)
 
-# --- Open positions + profit preview --------------------------------------
-section("Open trades and profit preview")
-if pos:
-    rows = []
-    for s, p in pos.items():
-        qty = float(p.qty)
-        cost = qty * float(p.avg_entry_price)
-        rows.append({
-            "Stock": html.escape(s),
-            "Qty": f"{qty:g}",
-            "Bought at": f"{float(p.avg_entry_price):,.2f}",
-            "Now P&L $": pl(float(p.unrealized_pl)),
-            "Now P&L %": pl(float(p.unrealized_plpc) * 100, pct=True),
-            "If target hit": pl(cost * config.TAKE_PROFIT_PCT),
-            "If stop hit": pl(-cost * config.STOP_LOSS_PCT),
-        })
-    render_table(pd.DataFrame(rows))
-else:
-    st.markdown('<div class="panel note">No open trades right now.</div>', unsafe_allow_html=True)
-
-# --- Equity chart ---------------------------------------------------------
-section("Account value, last month")
-try:
-    hist = broker.client().get_portfolio_history(
-        GetPortfolioHistoryRequest(period="1M", timeframe="1D"))
-    pts = [(datetime.fromtimestamp(t, tz=timezone.utc), e)
-           for t, e in zip(hist.timestamp, hist.equity) if e is not None]
-    if len(pts) > 1:
-        st.line_chart(pd.DataFrame(pts, columns=["Date", "Value"]).set_index("Date"),
-                      color="#5aa2ff")
-    else:
-        st.markdown('<div class="panel note">Not enough history yet.</div>', unsafe_allow_html=True)
-except Exception:
-    st.markdown('<div class="panel note">History not available yet.</div>', unsafe_allow_html=True)
-
-# --- Recent orders --------------------------------------------------------
-section("Recent orders (Lagos time)")
-try:
-    orders = broker.client().get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=30))
-    if orders:
-        render_table(pd.DataFrame([{
-            "Time": o.submitted_at.astimezone(LAGOS).strftime("%d %b %H:%M") if o.submitted_at else "",
-            "Stock": html.escape(str(o.symbol)),
-            "Side": html.escape(str(val(o.side)).upper()),
-            "Qty": o.qty,
-            "Filled at": o.filled_avg_price or "",
-            "Status": html.escape(str(val(o.status))),
-        } for o in orders]))
-    else:
-        st.markdown('<div class="panel note">No orders yet. The bot only trades when the '
-                    'strategy gives a signal.</div>', unsafe_allow_html=True)
-except Exception as exc:
-    st.warning(f"Could not load orders: {exc}")
-
-st.button("Refresh", key="refresh", type="primary")
+    if GH_READY and st.button("Scan now", key="scan_now", type="primary", disabled=paused):
+        if gh_scan_now():
+            st.success("Scan requested. Check back in a minute.")
+        else:
+            st.error("Could not request a scan. Check the GH_TOKEN Actions permission.")
+    st.button("Refresh", key="refresh", type="primary")
