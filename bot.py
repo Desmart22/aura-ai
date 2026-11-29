@@ -125,6 +125,23 @@ def scan_once():
             say("ERROR", f"{symbol}: {exc}")
 
 
+def print_auth_help():
+    """Safe diagnostics for 'unauthorized': shows lengths and prefixes, never the keys."""
+    key, secret = config.API_KEY, config.SECRET_KEY
+    print("--- Alpaca login check (keys are NOT shown) ---", flush=True)
+    print(f"Mode: {MODE}", flush=True)
+    print(f"API key: {len(key)} characters, starts with '{key[:2]}'", flush=True)
+    print(f"Secret key: {len(secret)} characters, starts with '{secret[:2]}'", flush=True)
+    if not key or not secret:
+        print("A key is EMPTY: the GitHub secret name or value is missing.", flush=True)
+    if config.PAPER and key and not key.startswith("PK"):
+        print("Paper mode needs an API key that starts with PK. This one doesn't.", flush=True)
+    if secret.startswith("PK"):
+        print("The secret starts with PK: key and secret look SWAPPED.", flush=True)
+    if any(c in key + secret for c in " \t\r\n\"'“”"):
+        print("A key contains a space or quotation mark: re-paste it without them.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true", help="scan once and exit")
@@ -138,14 +155,20 @@ def main():
         sys.exit(1)
 
     say("INFO", f"AURA AI started in {MODE} mode, symbols: {', '.join(config.SYMBOLS)}")
+    failed = False
     while True:
         try:
             scan_once()
         except Exception as exc:
+            failed = True
             say("ERROR", f"Scan failed: {exc}")
+            if "unauthorized" in str(exc).lower():
+                print_auth_help()
         if args.once:
             break
         time.sleep(config.LOOP_SECONDS)
+    if args.once and failed:
+        sys.exit(1)  # shows a red X on GitHub instead of a misleading green check
 
 
 if __name__ == "__main__":
