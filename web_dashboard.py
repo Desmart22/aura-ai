@@ -79,6 +79,12 @@ h1, h2, h3, h4, p, label, .stMarkdown { color: var(--text); }
 [data-testid="stHorizontalBlock"] > [data-testid="column"] { min-width:0 !important;
         width:auto !important; flex:1 1 0 !important; }
 .stButton { width:100% !important; }
+.st-key-start_btn, .st-key-stop_btn { width:100% !important; max-width:100% !important; }
+.st-key-start_btn .stButton, .st-key-stop_btn .stButton,
+.st-key-start_btn [data-testid="stButton"], .st-key-stop_btn [data-testid="stButton"] {
+        width:100% !important; }
+.st-key-start_btn button, .st-key-stop_btn button { width:100% !important; min-height:3.2rem;
+        justify-content:center; }
 .st-key-start_btn button { background:linear-gradient(90deg,#12a05f,#2fd38a) !important;
         color:#03241a !important; border:0 !important; width:100% !important;
         box-shadow:0 8px 24px rgba(47,211,138,.35) !important; }
