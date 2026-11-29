@@ -217,6 +217,13 @@ try:
     acct = broker.account()
 except Exception as exc:
     st.error(f"Could not reach Alpaca: {exc}")
+    if "unauthorized" in str(exc).lower():
+        key, secret = config.API_KEY, config.SECRET_KEY
+        st.info(f"Login check (keys are not shown): mode {'PAPER' if config.PAPER else 'LIVE'}. "
+                f"API key is {len(key)} characters and starts with '{key[:2]}'. "
+                f"Secret is {len(secret)} characters and starts with '{secret[:2]}'. "
+                "Compare these with the same check in the GitHub run log. "
+                "If they differ, the Streamlit secrets are wrong or the app wasn't rebooted.")
     st.stop()
 
 settings, settings_error = {}, ""
