@@ -317,11 +317,13 @@ with tab_trade:
         st.warning(f"Could not read bot settings from GitHub: {settings_error}")
 
     with st.expander("Trade settings", expanded=not max_trades):
-        popular = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX",
+        popular = ["BTC/USD", "ETH/USD", "SOL/USD", "DOGE/USD", "LTC/USD", "AVAX/USD", "LINK/USD",
+                   "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX",
                    "DIS", "SPY", "QQQ"]
         options = sorted(set(popular) | set(config.SYMBOLS) | set(active_symbols))
-        chosen = st.multiselect("Stocks / ETFs to trade", options, default=active_symbols)
-        extra = st.text_input("Add other tickers (comma separated)", placeholder="e.g. COST, JPM")
+        chosen = st.multiselect("Crypto pairs or stocks to trade", options, default=active_symbols)
+        extra = st.text_input("Add other pairs or tickers (comma separated)",
+                              placeholder="e.g. XRP/USD, COST")
         trade_limit = st.number_input("Number of trades to take, then stop buying",
                                       min_value=1, max_value=50, value=max_trades or 5, step=1)
 
@@ -331,16 +333,17 @@ with tab_trade:
     stop_clicked = col_stop.button("■ Stop", key="stop_btn", disabled=not GH_READY)
     st.markdown(f'<div class="note" style="text-align:center">Watching: '
                 f'{html.escape(", ".join(active_symbols))} · {config.STOP_LOSS_PCT:.0%} stop loss · '
-                f'{config.TAKE_PROFIT_PCT:.0%} take profit</div>', unsafe_allow_html=True)
+                f'{config.TAKE_PROFIT_PCT:.0%} take profit<br>Crypto is scanned every hour, '
+                f'24/7. Stocks only while the US market is open.</div>', unsafe_allow_html=True)
 
     if start_clicked:
         extras = [t.strip().upper() for t in extra.split(",") if t.strip()]
-        bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}", t)]
+        bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}(/USD)?", t)]
         symbols = list(dict.fromkeys(chosen + [t for t in extras if t not in bad]))
         if bad:
             st.error(f"Not valid tickers: {', '.join(bad)}")
         elif not symbols:
-            st.error("Choose at least one stock.")
+            st.error("Choose at least one pair or stock.")
         else:
             try:
                 gh_set("AURA_SYMBOLS", ",".join(symbols))
@@ -375,7 +378,7 @@ with tab_activity:
             qty = float(p.qty)
             cost = qty * float(p.avg_entry_price)
             rows.append({
-                "Stock": html.escape(s),
+                "Asset": html.escape(s),
                 "Qty": f"{qty:g}",
                 "Bought at": f"{float(p.avg_entry_price):,.2f}",
                 "Now $": pl(float(p.unrealized_pl)),
@@ -393,7 +396,7 @@ with tab_activity:
         if orders:
             render_table(pd.DataFrame([{
                 "Time": o.submitted_at.astimezone(LAGOS).strftime("%d %b %H:%M") if o.submitted_at else "",
-                "Stock": html.escape(str(o.symbol)),
+                "Asset": html.escape(str(o.symbol)),
                 "Side": html.escape(str(val(o.side)).upper()),
                 "Qty": o.qty,
                 "Filled at": o.filled_avg_price or "",

@@ -31,7 +31,7 @@ CONFIRM_LIVE = _env("AURA_CONFIRM_LIVE") == "YES"
 
 # --- Universe -------------------------------------------------------------
 SYMBOLS = [s.strip().upper()
-           for s in _env("AURA_SYMBOLS", "AAPL,MSFT,SPY,NVDA,QQQ").split(",")
+           for s in _env("AURA_SYMBOLS", "BTC/USD,ETH/USD").split(",")
            if s.strip()]
 
 # --- Trade limit (set from the dashboard) ---------------------------------

@@ -30,6 +30,16 @@ def account():
     }
 
 
+def is_crypto(symbol: str) -> bool:
+    """Crypto pairs are written like BTC/USD."""
+    return "/" in symbol
+
+
+def norm(symbol: str) -> str:
+    """Alpaca reports crypto positions as BTCUSD (no slash)."""
+    return symbol.replace("/", "")
+
+
 def positions() -> dict:
     return {p.symbol: p for p in client().get_all_positions()}
 
@@ -51,6 +61,14 @@ def buy_with_bracket(symbol: str, qty: int, price: float):
     return client().submit_order(req)
 
 
+def buy_crypto(symbol: str, qty: float, price: float):
+    """Crypto market buy. Alpaca has no bracket orders for crypto, so the bot itself
+    watches the stop loss and take profit on every scan."""
+    req = MarketOrderRequest(symbol=symbol, qty=qty, side=OrderSide.BUY,
+                             time_in_force=TimeInForce.GTC)
+    return client().submit_order(req)
+
+
 def buys_since(start_iso: str) -> int:
     """How many buy orders were placed since the given ISO time (Start press).
     Cancelled, expired and rejected orders don't count."""
@@ -67,9 +85,10 @@ def buys_since(start_iso: str) -> int:
 
 
 def close(symbol: str):
-    """Cancel open stop/target orders for the symbol, then close the position."""
-    open_orders = client().get_orders(
-        GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[symbol]))
-    for o in open_orders:
-        client().cancel_order_by_id(o.id)
-    return client().close_position(symbol)
+    """Cancel open stop/target orders (stocks only), then close the position."""
+    if not is_crypto(symbol):
+        open_orders = client().get_orders(
+            GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[symbol]))
+        for o in open_orders:
+            client().cancel_order_by_id(o.id)
+    return client().close_position(norm(symbol))
