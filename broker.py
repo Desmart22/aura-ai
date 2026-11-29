@@ -1,4 +1,6 @@
 """Alpaca wrapper (paper or live depending on AURA_MODE)."""
+from datetime import datetime, timezone
+
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderClass, OrderSide, QueryOrderStatus, TimeInForce
 from alpaca.trading.requests import (GetOrdersRequest, MarketOrderRequest,
@@ -47,6 +49,21 @@ def buy_with_bracket(symbol: str, qty: int, price: float):
         stop_loss=StopLossRequest(stop_price=stop),
     )
     return client().submit_order(req)
+
+
+def buys_since(start_iso: str) -> int:
+    """How many buy orders were placed since the given ISO time (Start press).
+    Cancelled, expired and rejected orders don't count."""
+    if not start_iso:
+        return 0
+    after = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+    if after.tzinfo is None:
+        after = after.replace(tzinfo=timezone.utc)
+    orders = client().get_orders(GetOrdersRequest(
+        status=QueryOrderStatus.ALL, after=after, limit=500, side=OrderSide.BUY))
+    not_counted = {"canceled", "expired", "rejected"}
+    return sum(1 for o in orders
+               if str(getattr(o.status, "value", o.status)).lower() not in not_counted)
 
 
 def close(symbol: str):

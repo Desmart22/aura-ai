@@ -1,4 +1,4 @@
-"""AURA AI - all settings live here (values come from your .env file)."""
+"""AURA AI - all settings live here (values come from your .env file or GitHub variables)."""
 import os
 from pathlib import Path
 
@@ -9,24 +9,34 @@ except ImportError:
     pass
 
 
+def _env(name, default=""):
+    """Environment value, treating an empty string the same as 'not set'."""
+    value = os.getenv(name)
+    return default if value is None or value.strip() == "" else value.strip()
+
+
 def _float(name, default):
-    return float(os.getenv(name, default))
+    return float(_env(name, default))
 
 
 def _int(name, default):
-    return int(os.getenv(name, default))
+    return int(_env(name, default))
 
 
 # --- Broker ---------------------------------------------------------------
-API_KEY = os.getenv("ALPACA_API_KEY", "")
-SECRET_KEY = os.getenv("ALPACA_SECRET_KEY", "")
-PAPER = os.getenv("AURA_MODE", "paper").strip().lower() != "live"
-CONFIRM_LIVE = os.getenv("AURA_CONFIRM_LIVE", "").strip() == "YES"
+API_KEY = _env("ALPACA_API_KEY")
+SECRET_KEY = _env("ALPACA_SECRET_KEY")
+PAPER = _env("AURA_MODE", "paper").lower() != "live"
+CONFIRM_LIVE = _env("AURA_CONFIRM_LIVE") == "YES"
 
 # --- Universe -------------------------------------------------------------
 SYMBOLS = [s.strip().upper()
-           for s in os.getenv("AURA_SYMBOLS", "AAPL,MSFT,SPY,NVDA,QQQ").split(",")
+           for s in _env("AURA_SYMBOLS", "AAPL,MSFT,SPY,NVDA,QQQ").split(",")
            if s.strip()]
+
+# --- Trade limit (set from the dashboard) ---------------------------------
+MAX_TRADES = _int("AURA_MAX_TRADES", 0)   # 0 = no limit
+START_TS = _env("AURA_START_TS")          # ISO time of the last "Start" press
 
 # --- Strategy (moving-average crossover + RSI filter) ---------------------
 FAST_MA = _int("AURA_FAST_MA", 20)

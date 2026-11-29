@@ -40,6 +40,13 @@ def scan_once():
 
     held = broker.positions()
 
+    # Trade limit set from the dashboard (0 = unlimited). Sells still run when reached.
+    buys_left = None
+    if config.MAX_TRADES > 0:
+        buys_left = config.MAX_TRADES - broker.buys_since(config.START_TS)
+        if buys_left <= 0:
+            say("INFO", f"Trade limit of {config.MAX_TRADES} reached - no new buys")
+
     for symbol in config.SYMBOLS:
         try:
             df = data.get_history(symbol)
@@ -52,6 +59,8 @@ def scan_once():
                 say("TRADE", f"Closed {symbol}")
 
             elif sig.action == "BUY" and symbol not in held:
+                if buys_left is not None and buys_left <= 0:
+                    continue
                 if len(held) >= config.MAX_OPEN_POSITIONS:
                     say("INFO", f"Skip {symbol}: max open positions reached")
                     continue
@@ -62,6 +71,8 @@ def scan_once():
                 broker.buy_with_bracket(symbol, qty, sig.price)
                 store.log_trade(symbol, "BUY", qty, sig.price, sig.reason, MODE)
                 held[symbol] = None  # count it toward the position limit this scan
+                if buys_left is not None:
+                    buys_left -= 1
                 say("TRADE", f"Bought {qty} {symbol} with stop/target attached")
         except Exception as exc:  # one bad symbol must not kill the bot
             say("ERROR", f"{symbol}: {exc}")
