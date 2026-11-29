@@ -78,6 +78,14 @@ h1, h2, h3, h4, p, label, .stMarkdown { color: var(--text); }
 [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
 [data-testid="stHorizontalBlock"] > [data-testid="column"] { min-width:0 !important;
         width:auto !important; flex:1 1 0 !important; }
+.stButton { width:100% !important; }
+.st-key-start_btn button { background:linear-gradient(90deg,#12a05f,#2fd38a) !important;
+        color:#03241a !important; border:0 !important; width:100% !important;
+        box-shadow:0 8px 24px rgba(47,211,138,.35) !important; }
+.st-key-stop_btn button, .st-key-stop_btn [data-testid="stBaseButton-secondary"] {
+        background:linear-gradient(90deg,#d62f41,#ff5d6c) !important; color:#fff !important;
+        border:0 !important; width:100% !important;
+        box-shadow:0 8px 24px rgba(255,93,108,.35) !important; }
 button[data-baseweb="tab"] { color:var(--muted); }
 button[data-baseweb="tab"][aria-selected="true"] { color:#fff; }
 .tbl-wrap { overflow-x:auto; background:rgba(15,37,87,.55); border-radius:14px;
@@ -312,8 +320,9 @@ with tab_trade:
                                       min_value=1, max_value=50, value=max_trades or 5, step=1)
 
     col_start, col_stop = st.columns(2)
-    start_clicked = col_start.button("▶ Start Trading", type="primary", disabled=not GH_READY)
-    stop_clicked = col_stop.button("■ Stop", disabled=not GH_READY)
+    start_clicked = col_start.button("▶ Start Trading", key="start_btn", type="primary",
+                                     disabled=not GH_READY)
+    stop_clicked = col_stop.button("■ Stop", key="stop_btn", disabled=not GH_READY)
     st.markdown(f'<div class="note" style="text-align:center">Watching: '
                 f'{html.escape(", ".join(active_symbols))} · {config.STOP_LOSS_PCT:.0%} stop loss · '
                 f'{config.TAKE_PROFIT_PCT:.0%} take profit</div>', unsafe_allow_html=True)
