@@ -1,7 +1,7 @@
 name: AURA bot
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 concurrency:
   group: aura-bot
@@ -32,6 +32,7 @@ jobs:
           AURA_MODE: paper
           AURA_SIGNAL_ONLY: ${{ vars.AURA_SIGNAL_ONLY }}
           AURA_STATUS_MSG: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          AURA_TIMEFRAME: ${{ vars.AURA_TIMEFRAME }}
           AURA_SYMBOLS: ${{ vars.AURA_SYMBOLS }}
           AURA_MAX_TRADES: ${{ vars.AURA_MAX_TRADES }}
           AURA_START_TS: ${{ vars.AURA_START_TS }}
