@@ -1,7 +1,7 @@
-name: AURA AI
+name: AURA bot
 on:
   schedule:
-    - cron: "35 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 concurrency:
   group: aura-bot
@@ -10,7 +10,6 @@ jobs:
   scan:
     if: ${{ vars.AURA_PAUSED != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,8 +17,21 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - name: Restore signal memory
+        uses: actions/cache@v4
+        with:
+          path: aura_state.json
+          key: aura-state-${{ github.run_id }}
+          restore-keys: aura-state-
       - run: python bot.py --once
         env:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           AURA_MODE: paper
+          AURA_SIGNAL_ONLY: ${{ vars.AURA_SIGNAL_ONLY }}
+          AURA_STATUS_MSG: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          AURA_SYMBOLS: ${{ vars.AURA_SYMBOLS }}
+          AURA_MAX_TRADES: ${{ vars.AURA_MAX_TRADES }}
+          AURA_START_TS: ${{ vars.AURA_START_TS }}
