@@ -41,6 +41,12 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     valid = d["fast"].notna() & d["slow"].notna() & d["rsi"].notna()
     d["entry"] = valid & above & recent_cross & (d["rsi"] < config.RSI_MAX)
     d["exit"] = valid & ~above
+
+    # Mirror image for SELL (short) signals: fast crossed below slow, RSI not oversold.
+    cross_dn = (~above & above.shift(1, fill_value=False)).astype(int)
+    recent_dn = cross_dn.rolling(config.CROSS_LOOKBACK, min_periods=1).max() > 0
+    d["short_entry"] = valid & ~above & recent_dn & (d["rsi"] > 100 - config.RSI_MAX)
+    d["short_exit"] = valid & above
     return d
 
 
@@ -54,4 +60,18 @@ def get_signal(df: pd.DataFrame) -> Signal:
         return Signal("BUY", f"MA crossover up, RSI {last['rsi']:.0f}", price)
     if bool(last["exit"]):
         return Signal("SELL", "fast MA below slow MA", price)
+    return Signal("HOLD", f"no setup, RSI {last['rsi']:.0f}", price)
+
+
+def get_short_signal(df: pd.DataFrame) -> Signal:
+    """Used for forex signals only: SELL when a fresh downtrend starts, COVER when it ends."""
+    d = add_indicators(df)
+    last = d.iloc[-1]
+    price = float(last["Close"])
+    if pd.isna(last["fast"]) or pd.isna(last["slow"]) or pd.isna(last["rsi"]):
+        return Signal("HOLD", "not enough data for indicators", price)
+    if bool(last["short_entry"]):
+        return Signal("SELL", f"MA crossover down, RSI {last['rsi']:.0f}", price)
+    if bool(last["short_exit"]):
+        return Signal("COVER", "fast MA back above slow MA", price)
     return Signal("HOLD", f"no setup, RSI {last['rsi']:.0f}", price)

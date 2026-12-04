@@ -43,7 +43,9 @@ def send_telegram(text):
         return False
 
 
-def _levels(price):
+def _levels(price, side="BUY"):
+    if side == "SELL":   # short: stop above, target below
+        return (price * (1 + config.STOP_LOSS_PCT), price * (1 - config.TAKE_PROFIT_PCT))
     return (price * (1 - config.STOP_LOSS_PCT), price * (1 + config.TAKE_PROFIT_PCT))
 
 
@@ -56,51 +58,83 @@ def _buys_used(state):
     return sum(1 for t in state.get("buys", []) if not start or t >= start)
 
 
+def _signal_for(symbol, df):
+    """Forex can go both ways; other pairs only give BUY signals."""
+    if data.is_forex(symbol):
+        long_sig = strategy.get_signal(df)
+        short_sig = strategy.get_short_signal(df)
+        return long_sig, short_sig
+    return strategy.get_signal(df), None
+
+
 def scan():
     state = _load()
     pairs = state.setdefault("pairs", {})
     status_lines = []
     for symbol in config.SYMBOLS:
         try:
-            sig = strategy.get_signal(data.get_history(symbol))
+            long_sig, short_sig = _signal_for(symbol, data.get_history(symbol))
         except Exception as exc:
             print(f"{symbol}: could not read data ({exc})", flush=True)
             continue
-        price = sig.price
+        price = long_sig.price
         st = pairs.setdefault(symbol, {"open": False})
-        status_lines.append(f"{symbol}: {sig.action} @ {_fmt(price)} ({sig.reason})")
+        side = st.get("side", "BUY")
+        if short_sig is not None and short_sig.action == "SELL":
+            shown = short_sig
+        elif long_sig.action == "SELL" and short_sig is not None:
+            shown = type(long_sig)("HOLD", "downtrend, waiting for a fresh sell setup", price)
+        else:
+            shown = long_sig
+        status_lines.append(f"{symbol}: {shown.action} @ {_fmt(price)} ({shown.reason})")
 
         if st.get("open"):
             entry = st["entry"]
-            sl, tp = _levels(entry)
+            sl, tp = _levels(entry, side)
+            move = (price - entry) / entry * (1 if side == "BUY" else -1) * 100
             reason = None
-            if price <= sl:
-                reason = "STOP LOSS reached"
-            elif price >= tp:
-                reason = "TAKE PROFIT reached"
-            elif sig.action == "SELL":
-                reason = "Trend turned down"
+            if side == "BUY":
+                if price <= sl:
+                    reason = "STOP LOSS reached"
+                elif price >= tp:
+                    reason = "TAKE PROFIT reached"
+                elif long_sig.action == "SELL":
+                    reason = "Trend turned down"
+            else:
+                if price >= sl:
+                    reason = "STOP LOSS reached"
+                elif price <= tp:
+                    reason = "TAKE PROFIT reached"
+                elif short_sig is not None and short_sig.action == "COVER":
+                    reason = "Trend turned up"
             if reason:
-                pnl = (price - entry) / entry * 100
-                send_telegram(f"AURA SIGNAL: EXIT {symbol}\n{reason}\n"
-                              f"Entry {_fmt(entry)} -> now {_fmt(price)} ({pnl:+.1f}%)\n"
+                send_telegram(f"AURA SIGNAL: EXIT {side} {symbol}\n{reason}\n"
+                              f"Entry {_fmt(entry)} -> now {_fmt(price)} ({move:+.1f}%)\n"
                               f"Close this trade.")
                 st.update(open=False, closed_at=_now().isoformat())
-        elif sig.action == "BUY":
-            closed = st.get("closed_at")
-            cooling = closed and _now() - datetime.fromisoformat(closed) < timedelta(days=config.CROSS_LOOKBACK)
-            if cooling:
-                continue
-            if config.MAX_TRADES > 0 and _buys_used(state) >= config.MAX_TRADES:
-                print(f"Signal limit of {config.MAX_TRADES} reached - no new BUY signals", flush=True)
-                continue
-            sl, tp = _levels(price)
-            send_telegram(f"AURA SIGNAL: BUY {symbol}\nEntry: {_fmt(price)}\n"
-                          f"Stop loss: {_fmt(sl)} (-{config.STOP_LOSS_PCT*100:.0f}%)\n"
-                          f"Take profit: {_fmt(tp)} (+{config.TAKE_PROFIT_PCT*100:.0f}%)\n"
-                          f"Why: {sig.reason}\nRisk only a small part of your money.")
-            st.update(open=True, entry=price, opened_at=_now().isoformat())
-            state.setdefault("buys", []).append(_now().isoformat().replace("+00:00", "Z"))
+            continue
+
+        new_side = None
+        if long_sig.action == "BUY":
+            new_side, sig = "BUY", long_sig
+        elif short_sig is not None and short_sig.action == "SELL":
+            new_side, sig = "SELL", short_sig
+        if not new_side:
+            continue
+        closed = st.get("closed_at")
+        if closed and _now() - datetime.fromisoformat(closed) < timedelta(days=config.CROSS_LOOKBACK):
+            continue
+        if config.MAX_TRADES > 0 and _buys_used(state) >= config.MAX_TRADES:
+            print(f"Signal limit of {config.MAX_TRADES} reached - no new signals", flush=True)
+            continue
+        sl, tp = _levels(price, new_side)
+        sign = "-" if new_side == "BUY" else "+"
+        send_telegram(f"AURA SIGNAL: {new_side} {symbol}\nEntry: {_fmt(price)}\n"
+                      f"Stop loss: {_fmt(sl)} ({sign}{config.STOP_LOSS_PCT*100:.0f}%)\n"
+                      f"Take profit: {_fmt(tp)} ({'+' if new_side == 'BUY' else '-'}{config.TAKE_PROFIT_PCT*100:.0f}%)\n"
+                      f"Why: {sig.reason}\nRisk only a small part of your money.")
+        st.update(open=True, side=new_side, entry=price, opened_at=_now().isoformat())
+        state.setdefault("buys", []).append(_now().isoformat().replace("+00:00", "Z"))
 
     _save(state)
     if config.STATUS_MSG:
