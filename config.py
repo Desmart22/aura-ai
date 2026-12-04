@@ -52,8 +52,15 @@ RSI_MAX = _float("AURA_RSI_MAX", 70)          # don't buy when overheated
 CROSS_LOOKBACK = _int("AURA_CROSS_LOOKBACK", 3)  # bars after a cross we still accept
 
 # --- Risk management ------------------------------------------------------
-STOP_LOSS_PCT = _float("AURA_STOP_LOSS_PCT", 0.05)
-TAKE_PROFIT_PCT = _float("AURA_TAKE_PROFIT_PCT", 0.10)
+# Timeframe of the candles: "1d" (daily swing), "15m" or "5m" (short term)
+TIMEFRAME = _env("AURA_TIMEFRAME", "1d").lower()
+if TIMEFRAME not in ("1d", "15m", "5m"):
+    TIMEFRAME = "1d"
+INTERVAL_MINUTES = {"1d": 1440, "15m": 15, "5m": 5}[TIMEFRAME]
+# (stop loss, take profit) that suit each timeframe: short candles move less
+TF_DEFAULTS = {"1d": (0.05, 0.10), "15m": (0.005, 0.010), "5m": (0.003, 0.006)}
+STOP_LOSS_PCT = _float("AURA_STOP_LOSS_PCT", TF_DEFAULTS[TIMEFRAME][0])
+TAKE_PROFIT_PCT = _float("AURA_TAKE_PROFIT_PCT", TF_DEFAULTS[TIMEFRAME][1])
 RISK_PER_TRADE_PCT = _float("AURA_RISK_PER_TRADE_PCT", 0.01)   # of equity
 MAX_POSITION_PCT = _float("AURA_MAX_POSITION_PCT", 0.20)       # of equity
 MAX_OPEN_POSITIONS = _int("AURA_MAX_OPEN_POSITIONS", 3)

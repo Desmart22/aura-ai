@@ -57,7 +57,7 @@ def main():
     print(f"{'Symbol':8}{'Strategy':>10}{'Buy&Hold':>10}{'Trades':>8}{'Win%':>7}{'MaxDD':>8}")
     for sym in symbols:
         try:
-            r = backtest(data.get_history(sym, period="5y"))
+            r = backtest(data.get_history(sym, period="5y", interval="1d"))
             print(f"{sym:8}{r['return']:>9.1%}{r['buy_hold']:>10.1%}{r['trades']:>8}"
                   f"{r['win_rate']:>7.0%}{r['max_drawdown']:>8.1%}")
         except Exception as exc:

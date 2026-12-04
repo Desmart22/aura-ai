@@ -122,14 +122,14 @@ def scan():
         if not new_side:
             continue
         closed = st.get("closed_at")
-        if closed and _now() - datetime.fromisoformat(closed) < timedelta(days=config.CROSS_LOOKBACK):
+        if closed and _now() - datetime.fromisoformat(closed) < timedelta(minutes=config.CROSS_LOOKBACK * config.INTERVAL_MINUTES):
             continue
         if config.MAX_TRADES > 0 and _buys_used(state) >= config.MAX_TRADES:
             print(f"Signal limit of {config.MAX_TRADES} reached - no new signals", flush=True)
             continue
         sl, tp = _levels(price, new_side)
         sign = "-" if new_side == "BUY" else "+"
-        send_telegram(f"AURA SIGNAL: {new_side} {symbol}\nEntry: {_fmt(price)}\n"
+        send_telegram(f"AURA SIGNAL: {new_side} {symbol} ({config.TIMEFRAME} chart)\nEntry: {_fmt(price)}\n"
                       f"Stop loss: {_fmt(sl)} ({sign}{config.STOP_LOSS_PCT*100:.0f}%)\n"
                       f"Take profit: {_fmt(tp)} ({'+' if new_side == 'BUY' else '-'}{config.TAKE_PROFIT_PCT*100:.0f}%)\n"
                       f"Why: {sig.reason}\nRisk only a small part of your money.")

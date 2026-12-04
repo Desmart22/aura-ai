@@ -91,7 +91,7 @@ def scan_once():
                     say("TRADE", f"Closed {symbol}: {reason}")
                     continue
 
-            df = data.get_history(symbol)
+            df = data.get_history(symbol, interval="1d")
             sig = strategy.get_signal(df)
             say("INFO", f"{symbol}: {sig.action} ({sig.reason}) @ {sig.price:.2f}")
 

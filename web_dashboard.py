@@ -144,17 +144,20 @@ def fmt(p: float) -> str:
     return f"{p:,.2f}" if p >= 1 else f"{p:.5f}"
 
 
-def levels(price: float, side: str):
-    sl, tp = config.STOP_LOSS_PCT, config.TAKE_PROFIT_PCT
+TF_LABELS = {"5m": "5 minutes", "15m": "15 minutes", "1d": "1 day"}
+
+
+def levels(price: float, side: str, tf: str):
+    sl, tp = config.TF_DEFAULTS[tf]
     if side == "SELL":
         return price * (1 + sl), price * (1 - tp)
     return price * (1 - sl), price * (1 + tp)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def analyse(symbol: str) -> dict:
+def analyse(symbol: str, tf: str) -> dict:
     """One pair -> signal. Forex gets BUY and SELL; crypto and stocks get BUY only."""
-    df = data.get_history(symbol)
+    df = data.get_history(symbol, interval=tf)
     last = strategy.add_indicators(df).iloc[-1]
     price = float(last["Close"])
     up = bool(last["fast"] > last["slow"])
@@ -172,15 +175,15 @@ def analyse(symbol: str) -> dict:
     out = {"symbol": symbol, "action": action, "price": price, "rsi": rsi,
            "trend": "Up" if up else "Down", "reason": reason}
     if action in ("BUY", "SELL"):
-        out["sl"], out["tp"] = levels(price, action)
+        out["sl"], out["tp"] = levels(price, action, tf)
     return out
 
 
-def scan(symbols):
+def scan(symbols, tf):
     results, errors = [], []
     for s in symbols:
         try:
-            results.append(analyse(s))
+            results.append(analyse(s, tf))
         except Exception as exc:
             errors.append(f"{s}: {exc}")
     order = {"BUY": 0, "SELL": 0, "WAIT": 1}
@@ -243,15 +246,18 @@ options = sorted(set(options_base) | set(config.SYMBOLS) | set(active_symbols))
 # ============================ SIGNALS TAB ==================================
 with tab_signals:
     pairs_now = st.multiselect("Pairs to scan", options, default=active_symbols, key="scan_pairs")
+    scan_tf = st.radio("Timeframe", list(TF_LABELS), index=1, horizontal=True,
+                       format_func=lambda k: TF_LABELS[k], key="scan_tf")
     if st.button("🔍 Scan market", key="scan_btn", type="primary"):
         if not pairs_now:
             st.error("Choose at least one pair.")
         else:
             analyse.clear()  # always fresh data when you press the button
             with st.spinner("Scanning the market..."):
-                res, errs = scan(pairs_now)
+                res, errs = scan(pairs_now, scan_tf)
             st.session_state["scan"] = {"results": res, "errors": errs,
-                                        "at": datetime.now(LAGOS).strftime("%d %b %H:%M")}
+                                        "at": datetime.now(LAGOS).strftime("%d %b %H:%M"),
+                                        "tf": scan_tf}
 
     scan_state = st.session_state.get("scan")
     if not scan_state:
@@ -263,7 +269,7 @@ with tab_signals:
         sells = sum(r["action"] == "SELL" for r in res)
         waits = len(res) - buys - sells
         headline = "Signals found" if buys + sells else "No signals right now"
-        st.markdown(f"""<div class="hero"><div class="lbl">Last scan {scan_state['at']} (Lagos time)</div>
+        st.markdown(f"""<div class="hero"><div class="lbl">Last scan {scan_state['at']} (Lagos time) · {TF_LABELS[scan_state['tf']]} chart</div>
 <div class="big">{headline}</div>
 <div class="counts"><div><span>Buy</span><b class="good" style="color:#2fd38a">{buys}</b></div>
 <div><span>Sell</span><b style="color:#ff5d6c">{sells}</b></div>
@@ -273,8 +279,9 @@ with tab_signals:
         for e in scan_state["errors"]:
             st.warning(f"Could not read {e}")
         st.markdown(
-            f'<div class="note">Stop loss {config.STOP_LOSS_PCT:.0%} · take profit '
-            f'{config.TAKE_PROFIT_PCT:.0%}. Signals come from daily candles (trend crossover + RSI). '
+            f'<div class="note">Stop loss {config.TF_DEFAULTS[scan_state["tf"]][0]:.1%} · take profit '
+            f'{config.TF_DEFAULTS[scan_state["tf"]][1]:.1%}. Signals use finished {scan_state["tf"]} '
+            'candles (trend crossover + RSI). '
             'They are not guarantees and can lose. Never risk money you need.</div>',
             unsafe_allow_html=True)
 
@@ -291,6 +298,10 @@ with tab_alerts:
     chosen = st.multiselect("Pairs for Telegram alerts", options, default=active_symbols,
                             key="alert_pairs")
     extra = st.text_input("Add other pairs (comma separated)", placeholder="e.g. XRP/USD, EUR/CAD")
+    saved_tf = settings.get("AURA_TIMEFRAME", "15m")
+    alert_tf = st.radio("Alert timeframe", list(TF_LABELS),
+                        index=list(TF_LABELS).index(saved_tf) if saved_tf in TF_LABELS else 1,
+                        horizontal=True, format_func=lambda k: TF_LABELS[k], key="alert_tf")
     limit = st.number_input("Stop sending new signals after (0 = never stop)",
                             min_value=0, max_value=100, value=max_signals, step=1)
 
@@ -299,7 +310,8 @@ with tab_alerts:
                                      disabled=not GH_READY)
     stop_clicked = col_stop.button("■ Stop", key="stop_btn", disabled=not GH_READY)
     st.markdown(f'<div class="note" style="text-align:center">Alerting on: '
-                f'{html.escape(", ".join(active_symbols))}</div>', unsafe_allow_html=True)
+                f'{html.escape(", ".join(active_symbols))} · {TF_LABELS.get(saved_tf, saved_tf)} chart</div>',
+                unsafe_allow_html=True)
 
     if start_clicked:
         extras = [t.strip().upper() for t in extra.split(",") if t.strip()]
@@ -314,6 +326,7 @@ with tab_alerts:
                 gh_set("AURA_SYMBOLS", ",".join(symbols))
                 gh_set("AURA_MAX_TRADES", int(limit))
                 gh_set("AURA_START_TS", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                gh_set("AURA_TIMEFRAME", alert_tf)
                 gh_set("AURA_SIGNAL_ONLY", "true")
                 gh_set("AURA_PAUSED", "false")
                 st.session_state["flash"] = f"Alerts started for: {', '.join(symbols)}."
