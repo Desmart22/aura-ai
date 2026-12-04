@@ -11,6 +11,7 @@ import broker
 import config
 import data
 import risk
+import signals
 import store
 import strategy
 
@@ -37,6 +38,10 @@ def crypto_exit_reason(pos):
 def scan_once():
     if store.is_paused():
         say("INFO", "Bot is paused from the dashboard - skipping scan")
+        return
+
+    if config.SIGNAL_ONLY:
+        signals.scan()
         return
 
     has_crypto = any(broker.is_crypto(s) for s in config.SYMBOLS)
@@ -66,6 +71,9 @@ def scan_once():
             say("INFO", f"Trade limit of {config.MAX_TRADES} reached - no new buys")
 
     for symbol in config.SYMBOLS:
+        if data.is_forex(symbol):
+            say("INFO", f"{symbol}: forex is signals-only (Alpaca can't trade forex) - skipped")
+            continue
         crypto = broker.is_crypto(symbol)
         if not crypto and not stocks_open:
             continue
@@ -149,12 +157,12 @@ def main():
 
     store.init()
 
-    if not config.PAPER and not config.CONFIRM_LIVE:
+    if not config.SIGNAL_ONLY and not config.PAPER and not config.CONFIRM_LIVE:
         print("LIVE mode requested but AURA_CONFIRM_LIVE is not set to YES in .env. "
               "Refusing to start.")
         sys.exit(1)
 
-    say("INFO", f"AURA AI started in {MODE} mode, symbols: {', '.join(config.SYMBOLS)}")
+    say("INFO", f"AURA AI started in {'SIGNAL' if config.SIGNAL_ONLY else MODE} mode, symbols: {', '.join(config.SYMBOLS)}")
     failed = False
     while True:
         try:

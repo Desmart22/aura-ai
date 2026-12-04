@@ -34,6 +34,12 @@ SYMBOLS = [s.strip().upper()
            for s in _env("AURA_SYMBOLS", "BTC/USD,ETH/USD").split(",")
            if s.strip()]
 
+# --- Signal mode (no orders; alerts go to Telegram) ----------------------
+SIGNAL_ONLY = _env("AURA_SIGNAL_ONLY", "true").lower() != "false"
+TELEGRAM_TOKEN = _env("TELEGRAM_BOT_TOKEN")
+TELEGRAM_CHAT_ID = _env("TELEGRAM_CHAT_ID")
+STATUS_MSG = _env("AURA_STATUS_MSG").lower() == "true"   # send a status message every run
+
 # --- Trade limit (set from the dashboard) ---------------------------------
 MAX_TRADES = _int("AURA_MAX_TRADES", 0)   # 0 = no limit
 START_TS = _env("AURA_START_TS")          # ISO time of the last "Start" press
@@ -55,5 +61,6 @@ MAX_DAILY_LOSS_PCT = _float("AURA_MAX_DAILY_LOSS_PCT", 0.03)   # kill switch
 
 # --- Runtime --------------------------------------------------------------
 LOOP_SECONDS = _int("AURA_LOOP_SECONDS", 3600)
+STATE_PATH = str(Path(__file__).parent / "aura_state.json")
 DB_PATH = str(Path(__file__).parent / "aura.db")
 HISTORY_PERIOD = "2y"

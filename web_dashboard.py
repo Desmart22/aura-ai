@@ -324,7 +324,9 @@ with tab_trade:
         st.warning(f"Could not read bot settings from GitHub: {settings_error}")
 
     with st.expander("Trade settings", expanded=not max_trades):
-        popular = ["BTC/USD", "ETH/USD", "SOL/USD", "DOGE/USD", "LTC/USD", "AVAX/USD", "LINK/USD",
+        popular = ["EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD", "USD/CHF", "NZD/USD",
+                   "EUR/GBP", "EUR/JPY", "GBP/JPY", "AUD/JPY", "XAU/USD",
+                   "BTC/USD", "ETH/USD", "SOL/USD", "DOGE/USD", "LTC/USD", "AVAX/USD", "LINK/USD",
                    "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX",
                    "DIS", "SPY", "QQQ"]
         options = sorted(set(popular) | set(config.SYMBOLS) | set(active_symbols))
@@ -345,7 +347,7 @@ with tab_trade:
 
     if start_clicked:
         extras = [t.strip().upper() for t in extra.split(",") if t.strip()]
-        bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}(/USD)?", t)]
+        bad = [t for t in extras if not re.fullmatch(r"[A-Z.]{1,6}(/[A-Z]{3})?", t)]
         symbols = list(dict.fromkeys(chosen + [t for t in extras if t not in bad]))
         if bad:
             st.error(f"Not valid tickers: {', '.join(bad)}")
