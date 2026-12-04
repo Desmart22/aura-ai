@@ -18,6 +18,7 @@ import streamlit as st
 
 import config
 import data
+import stats
 import strategy
 
 st.set_page_config(page_title="AURA AI", page_icon="aura_icon.png", layout="centered")
@@ -144,7 +145,7 @@ def fmt(p: float) -> str:
     return f"{p:,.2f}" if p >= 1 else f"{p:.5f}"
 
 
-TF_LABELS = {"5m": "5 minutes", "15m": "15 minutes", "1d": "1 day"}
+TF_LABELS = {"5m": "5 min", "15m": "15 min", "1h": "1 hour", "1d": "1 day"}
 
 
 def levels(price: float, side: str, tf: str):
@@ -172,7 +173,10 @@ def analyse(symbol: str, tf: str) -> dict:
         reason = ("Uptrend, but the entry moment has passed" if up
                   else "Downtrend, no buy setup" + ("" if data.is_forex(symbol) else
                                                     " (this pair gives BUY signals only)"))
-    out = {"symbol": symbol, "action": action, "price": price, "rsi": rsi,
+    side = "SELL" if action == "SELL" else "BUY"
+    sl_pct, tp_pct = config.TF_DEFAULTS[tf]
+    past = stats.describe(*stats.winrate(df, side, sl_pct, tp_pct))
+    out = {"symbol": symbol, "action": action, "past": past, "price": price, "rsi": rsi,
            "trend": "Up" if up else "Down", "reason": reason}
     if action in ("BUY", "SELL"):
         out["sl"], out["tp"] = levels(price, action, tf)
@@ -205,7 +209,9 @@ def signal_card(r: dict) -> str:
     return (f'<div class="sig {cls}"><div class="row"><span class="pair">{html.escape(r["symbol"])}</span>'
             f'<span class="badge {cls}">{r["action"]}</span></div>'
             f'<div class="price">Price {fmt(r["price"])} · Trend {r["trend"]} · RSI {r["rsi"]:.0f}</div>'
-            f'{levels_html}<div class="why">{html.escape(r["reason"])}</div></div>')
+            f'{levels_html}<div class="why">{html.escape(r["reason"])}</div>'
+            f'<div class="why">Past {"sell" if r["action"] == "SELL" else "buy"} setups on this '
+            f'pair: {html.escape(r["past"])}</div></div>')
 
 
 # --- Settings from GitHub ---------------------------------------------------
